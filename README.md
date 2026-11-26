@@ -1,62 +1,58 @@
-# 🏔️ Arch Linux Post-Install Setup Script
+# 🏔️ CachyOS Post-Install Setup Script
 
-A comprehensive, automated Bash post-installation script for **Arch Linux**. It goes well beyond desktop theming: it configures pacman, detects your GPU and installs the matching drivers, removes unwanted default apps, installs a large curated set of system/multimedia/gaming/virtualization packages plus Flatpak and AUR (via `yay`) packages, configures the boot splash across virtually any bootloader, enables key system services, and sets up Zsh with Oh My Zsh and Powerlevel10k.
+A comprehensive, automated Bash post-installation script for **CachyOS**. It handles system updates, optimizes `pacman`, detects your GPU and installs matching 32-bit drivers, safely removes unwanted default desktop apps, installs a curated set of development, multimedia, gaming, and virtualization packages (from official repos, Flathub, and the AUR), patches virtually any bootloader, and configures key system services.
 
-The script auto-detects the system language (Polish/English) from the `LANG`/`LC_ALL` locale and prints all status messages accordingly.
+The script auto-detects the system language (Polish/English) from `LC_ALL`/`LC_MESSAGES`/`LANG` and displays all status messages and prompts accordingly.
 
 ---
 
 ## 🚀 Script Features
 
-- **Temporary Passwordless Sudo**: Requests the admin password once at the start, then configures a temporary `NOPASSWD` rule (via `/etc/sudoers.d/`, or a `polkit`/`run0` rule on systems without `visudo`) so the rest of the script can run unattended. The rule is automatically removed at the end.
-- **GPU Detection & Driver Setup**: Detects NVIDIA/AMD/Intel GPUs (and hybrid setups) via `lspci`, installs the matching 32-bit (`lib32-*`) Vulkan/driver packages, and later adds the correct kernel modules (`nvidia*`, `amdgpu`, `i915`) to `mkinitcpio.conf`.
-- **Bloatware Removal**: Uninstalls a long list of default KDE/GNOME/Cosmic apps not needed on a customized setup (e.g. `konqueror`, `kontact`, `kmail`, `korganizer`, `akonadi-server`, `gnome-software`, `epiphany`, `rhythmbox`, `evolution`, `htop`, `nano`, and more), along with their leftover config/cache directories, and disables the KWallet secret service.
-- **Pacman Optimization**: Enables colored/verbose output, `ILoveCandy`, parallel downloads (10), disables `CheckSpace`, and skips extracting unneeded locales/man pages/docs (`NoExtract`) to speed up installs.
-- **DNS Configuration**: Sets Cloudflare (`1.1.1.1`/`1.0.0.1` + IPv6) as the system and NetworkManager global DNS, and applies it to the currently active connection.
-- **Package Installation**: Installs a large curated `SYSTEM_PKGS` set covering dev tools (`base-devel`, `git`, `gcc`, `cmake`, `python-pip`...), office/media apps (LibreOffice, Thunderbird, VLC, GIMP, Krita, Kdenlive, Audacity...), gaming/Proton stack (`wine-staging`, `gamemode`, `gamescope`, `mangohud`, `vkd3d`...), and virtualization (`virt-manager`, `qemu-desktop`, `libvirt`, `edk2-ovmf`), plus GPU-specific 32-bit driver packages.
-- **Flatpak & AUR**: Adds the Flathub remote and installs Flatseal; bootstraps `yay` if missing (cloning from the AUR, with a tarball fallback and retry logic) and installs a curated AUR package list (Ventoy, Google Chrome, Brave, Faugus Launcher, etc.).
-- **Universal Boot Splash Configuration**: Auto-detects whichever bootloader is present — **systemd-boot**, **GRUB**, **Limine**, **rEFInd**, **UKI (Unified Kernel Image)**, or raw **EFISTUB** entries — and patches each one's timeout/kernel cmdline to enable a silent Plymouth splash (`quiet splash loglevel=3 ...`), sets the Plymouth theme to `bgrt`, updates `mkinitcpio` hooks/presets, resolves UKI filename collisions between kernels, and rebuilds the initramfs.
-- **Services & Firewall**: Configures UFW (allows SSH, allows `virbr0` traffic) and enables it; enables `geoclue`, `ananicy-cpp`, `fstrim.timer`, `bluetooth` (with autosuspend disabled), and `libvirtd`; defines/starts/autostarts the default `libvirt` network; imports default `virt-manager` `dconf` preferences; adds the current user to the `libvirt`/`kvm` groups.
-- **System Tuning**: Shortens systemd's default stop/start timeouts to 3s, disables `NetworkManager-wait-online.service`, and vacuums the journal to 2 days.
-- **Shell Setup**: If `zsh` is available, sets it as the default shell, installs Oh My Zsh (unattended) and the Powerlevel10k theme, and updates `~/.zshrc` (theme, plugins, locale exports, `fastfetch` on login, syntax-highlighting/autosuggestions sourcing).
-- **Dotfiles & Config Copy**: Copies an optional `.update.sh` helper script plus `.local`/`.config` directories from the script folder into the user's home directory.
-- **Progress Bar & Logging**: Displays a live progress bar across 3 phases / 12 steps. On failure, a detailed log is saved to `~/install_error_<timestamp>.log`.
-- **Optional Reboot Prompt**: Unlike a silent forced reboot, this script asks **"Do you want to restart the system now? [Y/N]"** at the end.
+- **Temporary Passwordless Privileges (`sudo` & `run0`)**: Prompts for your password once at the start, then configures either a temporary `/etc/sudoers.d/` rule (validated with `visudo` and kept alive in the background) or a temporary `polkit` rule for `run0`-based setups. All temporary rules are automatically cleaned up on exit or interruption.
+- **PackageKit & Pacman Lock Protection**: Temporarily stops and masks `packagekit` during package operations and waits for `/var/lib/pacman/db.lck` to clear before invoking `pacman`/`paru`, preventing package manager lock conflicts. `packagekit` is automatically unmasked afterward.
+- **GPU Detection & 32-bit Driver Setup**: Detects NVIDIA, AMD, and Intel GPUs (including hybrid multi-GPU setups) via `lspci` and installs the matching `lib32-*` Mesa/Vulkan/driver packages (with a safe Mesa/OpenCL/Vulkan fallback if no known GPU is detected).
+- **Pacman Optimization**: Disables `CheckSpace` and adds `NoExtract` rules in `/etc/pacman.conf` to skip unneeded locales (keeping `pl*` and `en*`), man pages, docs, info pages, gtk-doc, help files, and CUPS docs, then installs `cups`.
+- **Cloudflare Malware-Blocking DNS**: Configures Cloudflare's malware-blocking DNS (`1.1.1.2` / `1.0.0.2` + IPv6 `2606:4700:4700::1112` / `2606:4700:4700::1002`) via `systemd-resolved` (when active) or NetworkManager global config, and applies it directly to the active physical network connection.
+- **Curated Package Stack**: Performs a full `pacman -Syu` upgrade, auto-detects installed kernels to install matching `*-headers` for DKMS, and installs curated sets of:
+  - **System & Dev tools**: `clang`, `llvm`, `cmake`, `meson`, `ninja`, `just`, `python-pip`, `partitionmanager`, `bleachbit`, `mc`, `timeshift`, `fwupd`, `ventoy-bin`, `cdemu` (with daemon/autostart disabled by default), `dmemcg-booster`, `profile-sync-daemon`, etc.
+  - **Browsers, Office & Media**: `firefox`, `brave-origin-bin`, `libreoffice-fresh` (+ Polish language/spellcheck), `ghostwriter`, `opencode-desktop`, `vlc` (`vlc-plugins-all`), `gimp` (+ `gmic`), `krita`, `kdenlive`, `handbrake`, `audacity`, `qmmp`, `mixxx`, `discord`, `telegram-desktop`, `qbittorrent`, plus full GStreamer/`ffmpeg`/`x264` codecs.
+  - **Gaming**: `wine-staging`, `winetricks`, `gamemode`, `gamescope`, `mangohud`, `vkd3d`, `faugus-launcher`, `lsfg-vk`, plus 32-bit audio/graphics/gaming libraries.
+  - **Virtualization**: `virt-manager`, `qemu-desktop`, `libvirt`, `edk2-ovmf`.
+- **Flatpak & AUR (`paru`)**: Adds Flathub and installs **Flatseal**; ensures `paru` is installed and uses it to install AUR packages (`google-chrome`, `makeself`).
+- **Universal Bootloader & Kernel Cmdline Configuration**: Auto-detects any present boot mechanism — **UKI (Unified Kernel Image)**, **systemd-boot** (including `sdboot-manage`), **GRUB**, **Limine**, **rEFInd**, or raw **EFISTUB** entries — sets the boot timeout to `0` (`-1` on rEFInd), appends silent-boot and performance kernel parameters (`quiet splash loglevel=3 systemd.show_status=false rd.udev.log_level=3 vt.global_cursor_default=0 plymouth.ignore-serial-consoles mitigations=off`), and regenerates configs/UKI initramfs where needed.
+- **Virtualization, Services & Firewall**: Enables `geoclue` and `libvirtd`, disables Bluetooth USB autosuspend (`btusb`), sets up and autostarts the default `libvirt` NAT network (automatically switching from `192.168.122.0/24` to `192.168.150.0/24` on subnet conflict), configures UFW rules for `virbr0` and SSH (detecting custom SSH ports), imports pre-configured `virt-manager` `dconf` settings (`host-passthrough`, UEFI, SPICE, XML editor), and adds the current user to the `libvirt` and `kvm` groups.
+- **Dotfiles & Helper Copy**: Automatically copies optional `.update.sh`, `.local/`, and `.config/` from the script directory into `$HOME`.
+- **Progress Bar & Error Logging**: Displays an adaptive terminal progress bar across **4 phases / 10 steps**. If any error, warning, or failed package occurs, a detailed log is saved to `~/install_error_<timestamp>.log`.
+- **Optional Reboot Prompt**: Asks **"Do you want to restart the system now? [Y/N]"** (or **`[T/N]`** in Polish) upon completion.
 
 ---
 
 ## 🔍 Module Details
 
-### 1. Permissions, GPU Detection & Cleanup
-Verifies the script is **not** run as root, grants temporary `NOPASSWD` sudo, detects GPU vendor(s) via `lspci`, installs matching 32-bit driver packages, copies dotfiles, and removes the pre-defined bloatware package list along with related config/cache.
+### 1. Phase 1/4 — Preparing
+Verifies the script is **not** run as root, configures temporary passwordless privileges (`sudoers` or `run0`/`polkit`), masks `packagekit`, runs a full `pacman -Syu`, detects GPU vendor(s) via `lspci`, copies optional dotfiles (`.update.sh`, `.local/`, `.config/`), removes bloatware and leftover user data, disables KWallet on KDE, applies `pacman.conf` optimizations, installs `cups`, and configures Cloudflare DNS.
 
-### 2. Pacman & Network Tuning
-Adjusts `/etc/pacman.conf` (color, parallel downloads, `NoExtract` rules), installs `cups`, and configures Cloudflare DNS both system-wide (NetworkManager `conf.d`) and on the active connection.
+### 2. Phase 2/4 — Installing
+Detects installed Linux kernels and queues matching `*-headers`, deduplicates and validates package lists via `pacman -Si`, installs system packages, 32-bit/GPU libraries, and multimedia codecs, disables `cdemu-daemon` and `gcdemu` autostart, sets up Flathub + Flatseal, and installs AUR packages via `paru`.
 
-### 3. Package Installation
-Runs a full `pacman -Syu`, then installs the curated system package set (validating each package exists via `pacman -Si` before attempting install), sets up Flatpak/Flathub, bootstraps `yay`, and installs the AUR package list.
+### 3. Phase 3/4 — Optimizing
+Unmasks `packagekit`, detects every active bootloader (`UKI`, `systemd-boot`, `GRUB`, `Limine`, `rEFInd`, `EFISTUB`) and patches boot timeouts and kernel command-line arguments (rebuilding UKI images with `mkinitcpio -P` when modified), enables `geoclue`, disables `btusb` autosuspend, sets up `libvirtd` and its NAT network with conflict fallback, updates `ufw` rules (if installed), loads `virt-manager` `dconf` defaults, and adds the user to `libvirt`/`kvm`.
 
-### 4. Boot Splash & Bootloader Configuration
-Detects every present bootloader mechanism and patches its config to set a 0-second timeout and add the silent-splash kernel command line, handling `systemd-boot` entries, `GRUB`'s `grub-mkconfig`, `Limine`'s `.conf`/`.cfg` files (including syncing between ESP/boot copies), `rEFInd`'s main config and per-kernel `refind_linux.conf`, and raw EFISTUB boot entries via `efibootmgr`. Also updates `mkinitcpio.conf` hooks/modules and rebuilds the initramfs.
-
-### 5. Services, Firewall & Virtualization
-Enables UFW with SSH and `virbr0` rules, enables `geoclue`/`ananicy-cpp`/`fstrim.timer`/`bluetooth`/`libvirtd`, sets up the default `libvirt` NAT network, and imports default `virt-manager` GUI preferences via `dconf load`.
-
-### 6. Shell & Finalization
-Sets up Zsh + Oh My Zsh + Powerlevel10k (if `zsh` is present), removes the temporary sudo/polkit rule, and prompts the user to reboot immediately or exit without rebooting.
+### 4. Phase 4/4 — Finalizing
+Reports any packages that failed to install, writes `~/install_error_<timestamp>.log` if warnings/errors occurred, prompts for an optional system reboot, and cleans up all temporary privilege rules and temp files via the `EXIT` trap.
 
 ---
 
-🚀 How to Run
+## 🚀 How to Run
 
 1. Clone the repository to your disk
    ```bash
-   git clone https://github.com/syscore88/arch-config.git
+   git clone https://github.com/syscore88/cachy-config.git
    ```
 
 2. Navigate to the folder
    ```bash
-   cd arch-config
+   cd cachy-config
    ```
 
 3. Make the script executable
@@ -65,20 +61,16 @@ Sets up Zsh + Oh My Zsh + Powerlevel10k (if `zsh` is present), removes the tempo
    ```
 
 4. Run the script
-   > ⚠️ **IMPORTANT:** Run the script as a **regular user** (NOT as root/sudo). The script will ask for the administrator password at the start to configure              temporary elevated privileges.
+   > ⚠️ **IMPORTANT:** Run the script as a **regular user** (NOT as root/sudo). The script will ask for the administrator password at the start to configure temporary elevated privileges.
    ```bash
    ./install.sh
    ```
 
-5. Running inside a chroot
-   ```bash
-   sudo -u username ./install.sh
-   ```
 ---
 
 ### ☕ Support the Project
 
-If you find this tool helpful and it saved you some time, consider buying me a coffee to support further development! 
+If you find this tool helpful and it saved you some time, consider buying me a coffee to support further development!
 
 [![Buy Me A Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://buymeacoffee.com/bartekszczecinski)
 
@@ -90,9 +82,9 @@ If you find this project useful, leave a star! ⭐
 
 ## ⚠️ Requirements & Notes
 
-- A base **Arch Linux** installation with `pacman` and an internet connection (packages are installed from official repos, Flathub, and the AUR).
-- `sudo` access for the current user.
-- The following optional files, placed alongside `install.sh`, are picked up automatically if present: `.update.sh`, `.local/`, `.config/`.
-- The script **installs a large number of packages** (development, multimedia, gaming, and full KVM/QEMU virtualization stacks) — review `SYSTEM_PKGS` and `AUR_PKGS` before running if you want a lighter setup.
-- Boot splash configuration modifies bootloader configs and kernel command lines directly; a working bootloader setup is assumed to already be in place before running the script.
-- On failure, check the generated `install_error_<timestamp>.log` file in your home directory for details.
+- A base **CachyOS** installation with `pacman` and an active internet connection (packages are pulled from CachyOS/Arch repos, Flathub, and the AUR via `paru`).
+- `sudo` or `run0` access for the current user.
+- The following optional files/directories, placed alongside `install.sh`, are copied automatically if present: `.update.sh`, `.local/`, `.config/`.
+- The script **installs a large number of packages** (development, office, multimedia, gaming, and full KVM/QEMU virtualization stacks) and includes Polish localization packages (`firefox-i18n-pl`, `libreoffice-fresh-pl`, `hunspell-pl`) — review `SYSTEM_PKGS` and `AUR_PKGS` before running if you want a lighter or differently localized setup.
+- Bootloader configuration modifies bootloader files directly and adds `mitigations=off` to the kernel command line for maximum performance (which disables CPU hardware vulnerability mitigations); remove it from `CMDLINE` in `install.sh` if you prefer default security mitigations.
+- On failure or warning, check the generated `~/install_error_<timestamp>.log` file in your home directory for full details.
