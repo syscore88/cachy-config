@@ -488,13 +488,13 @@ show_progress 4 $TOTAL_STEPS "$MSG_PHASE_2"
 SYSTEM_PKGS=(
     clang llvm cmake meson ninja just firefox firefox-i18n-pl
     python-pip python-tqdm python-defusedxml python-packaging
-    partitionmanager bleachbit unrar mc xorg-xhost
+    partitionmanager bleachbit unrar mc xorg-xhost 
     fsarchiver pv zenity innoextract android-tools dnsmasq vde2
     profile-sync-daemon dconf-editor geoclue fwupd fwupd-efi
     bluez-obex libayatana-appindicator flatpak timeshift
     faugus-launcher opencode-desktop dmemcg-booster
     ghostwriter ventoy-bin brave-origin-bin lsfg-vk
-    vlc vlc-plugins-all libappimage handbrake
+    vlc vlc-plugins-all libappimage handbrake shelly-flatpak-backend
     gimp gmic gimp-plugin-gmic cdemu-client cdemu-daemon dkms vhba-module-dkms
     audacity qmmp mixxx kdenlive soundconverter
     discord telegram-desktop qbittorrent
