@@ -496,7 +496,7 @@ SYSTEM_PKGS=(
     ghostwriter ventoy-bin brave-origin-bin lsfg-vk
     vlc vlc-plugins-all libappimage handbrake shelly-flatpak-backend
     gimp gmic gimp-plugin-gmic cdemu-client cdemu-daemon dkms vhba-module-dkms
-    audacity qmmp mixxx kdenlive soundconverter
+    audacity audacious mixxx kdenlive soundconverter
     discord telegram-desktop qbittorrent
     libreoffice-fresh libreoffice-fresh-pl hunspell-pl krita
     wine-staging winetricks gamemode gamescope mangohud vkd3d
