@@ -376,29 +376,11 @@ kaddressbook kdepim-runtime akonadi akregator korganizer
 gnome-software epiphany decibels rhythmbox showtime cosmic-store
 cosmic-player parole gnome-calendar gnome-clocks gnome-music
 gnome-user-docs gnome-contacts gnome-maps gnome-weather evolution
-evolution-ews evolution-bogofilter evolution-spamassassin evolution-data-server
+evolution-ews evolution-bogofilter evolution-spamassassin
 kwalletmanager elisa dragon transmission-gtk exaile mpv juk yelp
 totem pragha transmission-qt discover
 )
 wait_for_pacman_lock
-TO_REMOVE_RE="^($(IFS='|'; echo "${TO_REMOVE[*]}"))\$"
-for meta in plasma-meta kde-applications-meta kde-pim-meta kde-multimedia-meta kde-network-meta gnome-extra; do
-    pkg_installed "$meta" || continue
-    mapfile -t META_DEPS < <(
-        pacman -Qi "$meta" 2>/dev/null \
-        | awk -F' : ' '/^Depends On/{print $2}' \
-        | tr ' ' '\n' \
-        | sed -E 's/[<>=].*//' \
-        | grep -v '^None$' \
-        | grep -Ev "$TO_REMOVE_RE" \
-        | sort -u || true
-    )
-    if [[ ${#META_DEPS[@]} -gt 0 ]]; then
-        readarray -t INSTALLED_META_DEPS < <(pacman -Qq "${META_DEPS[@]}" 2>/dev/null || true)
-        [[ ${#INSTALLED_META_DEPS[@]} -gt 0 ]] && sudo pacman -D --asexplicit "${INSTALLED_META_DEPS[@]}" >/dev/null 2>&1 || true
-    fi
-    sudo pacman -R --noconfirm "$meta" 2>/dev/null || true
-done
 readarray -t INSTALLED_PACKAGES < <(pacman -Qq "${TO_REMOVE[@]}" 2>/dev/null || true)
 if [ "${#INSTALLED_PACKAGES[@]}" -gt 0 ]; then
     if ! sudo pacman -Rs --noconfirm "${INSTALLED_PACKAGES[@]}"; then
