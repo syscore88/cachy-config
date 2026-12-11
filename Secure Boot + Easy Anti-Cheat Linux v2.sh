@@ -43,7 +43,7 @@ cleanup_on_exit() {
 trap cleanup_on_exit EXIT
 
 MODE=""
-WITH_EAC=1
+WITH_EAC=""
 WITH_FWUPD=1
 USE_MICROSOFT=1
 FIRMWARE_BUILTIN="auto"
@@ -57,7 +57,8 @@ usage() {
         cat <<EOF
 Użycie: $0 [opcje]
   --mode=limine|systemd-boot|refind|grub   wymuś menedżer rozruchu (domyślnie autodetekcja)
-  --no-eac                                 pomiń konfigurację Easy Anti-Cheat (tylko Secure Boot)
+  --eac                                    instaluj Secure Boot + Easy Anti-Cheat (bez pytania)
+  --no-eac                                 instaluj tylko Secure Boot (bez pytania)
   --no-fwupd                               pomiń podpisywanie i konfigurację fwupd
   --no-microsoft                           nie dodawaj kluczy Microsoft (tylko z --no-eac)
   --no-firmware-builtin                    nie używaj --firmware-builtin (tylko z --no-eac)
@@ -70,7 +71,8 @@ EOF
         cat <<EOF
 Usage: $0 [options]
   --mode=limine|systemd-boot|refind|grub   force boot manager (autodetected by default)
-  --no-eac                                 skip Easy Anti-Cheat setup (Secure Boot only)
+  --eac                                    install Secure Boot + Easy Anti-Cheat (skip prompt)
+  --no-eac                                 install Secure Boot only (skip prompt)
   --no-fwupd                               skip fwupd signing and configuration
   --no-microsoft                           do not enroll Microsoft keys (--no-eac only)
   --no-firmware-builtin                    do not use --firmware-builtin (--no-eac only)
@@ -85,6 +87,7 @@ EOF
 for arg in "$@"; do
     case "$arg" in
         --mode=*) MODE="${arg#--mode=}" ;;
+        --eac) WITH_EAC=1 ;;
         --no-eac) WITH_EAC=0 ;;
         --no-fwupd) WITH_FWUPD=0 ;;
         --no-microsoft) USE_MICROSOFT=0 ;;
@@ -132,6 +135,57 @@ is_steam_deck() {
     grep -qiE '^(Jupiter|Galileo|Steam Deck)$' <<< "$p"
 }
 
+if is_steam_deck; then
+    die "Steam Deck nie ma standardowego przełącznika Secure Boot w UEFI - przerywam ze względów bezpieczeństwa." \
+        "Steam Deck has no standard Secure Boot toggle in UEFI - aborting for safety."
+fi
+
+ask_eac_mode() {
+    local choice=""
+    while true; do
+        if [[ "$SCRIPT_LANG" == "pl" ]]; then
+            echo "${BLU}==> Wybierz tryb konfiguracji:${RST}"
+            echo "  1) Tylko Secure Boot"
+            echo "  2) Secure Boot + Easy Anti-Cheat (Linux v2)"
+            echo -en "${BLU}==> Wybór [1/2]: ${RST}"
+        else
+            echo "${BLU}==> Choose setup mode:${RST}"
+            echo "  1) Secure Boot only"
+            echo "  2) Secure Boot + Easy Anti-Cheat (Linux v2)"
+            echo -en "${BLU}==> Choice [1/2]: ${RST}"
+        fi
+        if [[ -r /dev/tty ]]; then
+            if ! read -r choice < /dev/tty; then
+                die "Przerwano wybór trybu." "Mode selection aborted."
+            fi
+        else
+            if ! read -r choice; then
+                die "Przerwano wybór trybu." "Mode selection aborted."
+            fi
+        fi
+        case "$choice" in
+            1)
+                WITH_EAC=0
+                info "Wybrano: tylko Secure Boot." "Selected: Secure Boot only."
+                return 0
+                ;;
+            2)
+                WITH_EAC=1
+                info "Wybrano: Secure Boot + Easy Anti-Cheat (Linux v2)." \
+                     "Selected: Secure Boot + Easy Anti-Cheat (Linux v2)."
+                return 0
+                ;;
+            *)
+                warn "Wpisz 1 lub 2." "Enter 1 or 2."
+                ;;
+        esac
+    done
+}
+
+if [[ -z "$WITH_EAC" ]]; then
+    ask_eac_mode
+fi
+
 BOARD_VENDOR="$(detect_board_vendor)"
 IS_ASUS=0
 IS_GIGABYTE=0
@@ -142,11 +196,6 @@ elif grep -qi 'gigabyte' <<< "$BOARD_VENDOR"; then
     IS_GIGABYTE=1
 elif grep -qiE 'msi|micro-star' <<< "$BOARD_VENDOR"; then
     IS_MSI=1
-fi
-
-if [[ $WITH_EAC -eq 1 ]] && is_steam_deck; then
-    die "Steam Deck nie jest obsługiwany dla Secure Boot / Easy Anti-Cheat (ryzyko braku możliwości uruchomienia)." \
-        "Steam Deck is not supported for Secure Boot / Easy Anti-Cheat (risk of unbootable system)."
 fi
 
 ask_reboot_and_exit() {
@@ -651,8 +700,8 @@ configure_limine_standalone() {
 }
 
 run_standalone_secureboot_flow() {
-    local -a enroll_args=()
-    local use_builtin=0
+    local -a enroll_args=() fallback_args=()
+    local use_builtin=0 a
 
     info "Tryb: Secure Boot (bez Easy Anti-Cheat)" \
          "Mode: Secure Boot (without Easy Anti-Cheat)"
@@ -707,10 +756,24 @@ run_standalone_secureboot_flow() {
     if [[ $IS_SETUP -eq 1 ]]; then
         info "Setup Mode aktywny - rejestracja kluczy (${enroll_args[*]:-bez dodatkowych flag})..." \
              "Setup Mode is active - enrolling keys (${enroll_args[*]:-no extra flags})..."
-        sudo env ESP_PATH="$ESP" sbctl enroll-keys "${enroll_args[@]}"
+        if ! sudo env ESP_PATH="$ESP" sbctl enroll-keys "${enroll_args[@]}"; then
+            if [[ $use_builtin -eq 1 ]]; then
+                warn "Firmware nie obsługuje --firmware-builtin - ponawiam rejestrację bez tej flagi..." \
+                     "Firmware does not support --firmware-builtin - retrying without it..."
+                for a in "${enroll_args[@]}"; do
+                    [[ "$a" == "--firmware-builtin" ]] || fallback_args+=("$a")
+                done
+                sudo env ESP_PATH="$ESP" sbctl enroll-keys "${fallback_args[@]}"
+            else
+                die "Nie udało się zarejestrować kluczy Secure Boot." "Failed to enroll Secure Boot keys."
+            fi
+        fi
     elif [[ $IS_SECURE_BOOT -eq 1 ]]; then
         info "Secure Boot jest już włączony - pomijam rejestrację kluczy." \
              "Secure Boot is already enabled - skipping key enrollment."
+    elif [[ $IS_INSTALLED -eq 1 ]]; then
+        info "Klucze sbctl są już zarejestrowane - pomijam ponowną rejestrację." \
+             "sbctl keys are already enrolled - skipping re-enrollment."
     else
         warn "Firmware nie jest w Setup Mode - klucze nie zostały zarejestrowane." \
              "Firmware is not in Setup Mode - keys have not been enrolled."
@@ -741,9 +804,14 @@ run_standalone_secureboot_flow() {
     echo
 
     if [[ $IS_SECURE_BOOT -eq 0 ]]; then
-        info "Gotowe. Zrestartuj komputer do UEFI i włącz Secure Boot." \
-             "Done. Reboot into UEFI and enable Secure Boot."
-        print_uefi_enable_hints
+        if [[ $IS_INSTALLED -eq 1 ]]; then
+            info "Gotowe. Zrestartuj komputer do UEFI i włącz Secure Boot." \
+                 "Done. Reboot into UEFI and enable Secure Boot."
+            print_uefi_enable_hints
+        else
+            info "Klucze nie zostały jeszcze zarejestrowane. Zrestartuj komputer do UEFI, włącz Setup Mode i uruchom skrypt ponownie." \
+                 "Keys have not been enrolled yet. Reboot into UEFI, enable Setup Mode and run this script again."
+        fi
     else
         info "Gotowe. Secure Boot jest włączony." "Done. Secure Boot is enabled."
     fi
