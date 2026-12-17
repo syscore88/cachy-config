@@ -1,4 +1,5 @@
 {
+  "NativePackageBackend": "libalpm",
   "FileSizeDisplay": "Megabytes",
   "ParallelDownloadCount": 10,
   "DownloadAddressFamilyPolicy": "PreferIPv4",
@@ -6,5 +7,10 @@
   "ProgressBarWidth": 24,
   "OutputMode": "singlepane",
   "AppImageInstallPath": "$HOME/.var/app",
-  "AutoConfirmCacheClean": false
+  "DisableAppImageUpdateCheck": false,
+  "DisableFlatpakUpdateCheck": false,
+  "AutoConfirmCacheClean": false,
+  "DisableCacheClean": false,
+  "CollapsePkgbuildDiff": true,
+  "AurUrl": "https://atoll.seafoam-labs.org"
 }
